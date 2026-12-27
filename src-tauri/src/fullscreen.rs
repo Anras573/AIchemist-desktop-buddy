@@ -3,11 +3,12 @@
 //!
 //! "Fullscreen" means: the frontmost ordinary window on the buddy's monitor
 //! covers the whole monitor. A maximized window with a title bar does not
-//! count, and neither does a fullscreen window on another monitor. Only the
-//! buddy window is hidden: reminders, the queue and the chime are unaffected,
-//! so a bubble that fired meanwhile is there when the cat comes back. The cat
-//! also comes back while the upcoming popover is open, since the user asked
-//! for it (tray menu).
+//! count, and neither does a fullscreen window on another monitor.
+//!
+//! Reminders break through: while a bubble is up (or the upcoming popover is
+//! open, which the user asked for) the buddy is shown on top of the
+//! fullscreen app, and hides again when it closes. Only the window is ever
+//! hidden; reminders, the queue and the chime are unaffected.
 //!
 //! Neither OS reports this reliably for other processes' windows, so a
 //! background thread checks on a timer. It runs only while the setting is on;
@@ -15,19 +16,21 @@
 //!
 //! - **Windows**: walks the top-level windows in z-order.
 //! - **macOS**: `CGWindowListCopyWindowInfo` (window bounds need no Screen
-//!   Recording permission). Native fullscreen Spaces never show the buddy
-//!   anyway; this covers borderless fullscreen apps and games.
+//!   Recording permission), for borderless fullscreen apps and games. Native
+//!   fullscreen Spaces do not show the buddy anyway, so for a reminder to
+//!   break through there it gets `FullScreenAuxiliary` while the bubble is up.
 //! - **Linux**: not supported; the setting does nothing.
 //!
 //! The window is hidden and shown with native calls: Tauri's `show()` would
 //! activate it and take focus from the fullscreen app.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, Runtime};
 
+use crate::reminders::Reminders;
 use crate::BUDDY_WINDOW_LABEL;
 
 /// How often to check while the setting is on. macOS has to fetch the whole
@@ -41,8 +44,8 @@ const POLL: Duration = Duration::from_millis(if cfg!(target_os = "macos") {
 /// Managed state.
 struct Fullscreen {
     enabled: AtomicBool,
-    /// Whether this module has hidden the window. Main thread only writes.
-    hidden: AtomicBool,
+    /// The [`Mode`] last applied. Only the main thread writes it.
+    mode: AtomicU8,
     wake: Sender<()>,
 }
 
@@ -56,7 +59,7 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
                 .system
                 .hide_in_fullscreen,
         ),
-        hidden: AtomicBool::new(false),
+        mode: AtomicU8::new(Mode::Normal as u8),
         wake,
     });
 
@@ -81,7 +84,8 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Re-checks now (the setting or the popover changed). Safe from any thread.
+/// Re-checks now (the setting, popover or bubble changed). Safe from any
+/// thread.
 pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
     if let Some(state) = app.try_state::<Fullscreen>() {
         let _ = state.wake.send(());
@@ -90,14 +94,23 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
 
 fn watch<R: Runtime>(app: &AppHandle<R>, woken: &Receiver<()>) {
     loop {
-        let handle = app.clone();
-        // Window calls belong on the main thread.
-        if app.run_on_main_thread(move || update(&handle)).is_err() {
-            return;
-        }
         let enabled = app
             .try_state::<Fullscreen>()
             .is_some_and(|s| s.enabled.load(Ordering::SeqCst));
+        // Asked here, not on the main thread, which must not wait for the
+        // scheduler's lock.
+        let bubble = enabled
+            && app
+                .try_state::<Reminders>()
+                .is_some_and(|r| r.current_bubble().is_some());
+        let handle = app.clone();
+        // Window calls belong on the main thread.
+        if app
+            .run_on_main_thread(move || update(&handle, bubble))
+            .is_err()
+        {
+            return;
+        }
         let alive = if enabled {
             !matches!(
                 woken.recv_timeout(POLL),
@@ -112,25 +125,55 @@ fn watch<R: Runtime>(app: &AppHandle<R>, woken: &Receiver<()>) {
     }
 }
 
-/// Hides or shows the buddy window to match the current situation.
-fn update<R: Runtime>(app: &AppHandle<R>) {
+/// What the buddy window should be doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// As without this feature.
+    Normal,
+    /// Hidden because of a fullscreen app.
+    Hidden,
+    /// Shown over everything, fullscreen apps included: it has something to
+    /// say.
+    BreakThrough,
+}
+
+/// `fullscreen` is only asked when the answer can matter.
+fn mode(enabled: bool, wanted: bool, fullscreen: impl FnOnce() -> bool) -> Mode {
+    if !enabled {
+        Mode::Normal
+    } else if wanted {
+        Mode::BreakThrough
+    } else if fullscreen() {
+        Mode::Hidden
+    } else {
+        Mode::Normal
+    }
+}
+
+/// Brings the buddy window in line with the current situation.
+fn update<R: Runtime>(app: &AppHandle<R>, bubble: bool) {
     let Some(state) = app.try_state::<Fullscreen>() else {
         return;
     };
     let Some(window) = app.get_webview_window(BUDDY_WINDOW_LABEL) else {
         return;
     };
-    let enabled = state.enabled.load(Ordering::SeqCst);
-    let popover_open = crate::popover_window::is_open(app);
-    // Short-circuits, so nothing is queried while the answer cannot matter.
-    let hide = enabled && !popover_open && platform::is_fullscreen(&window);
-    // While hiding, hide again on every check (a no-op if already hidden), in
-    // case something else showed the window.
-    if !hide && !state.hidden.load(Ordering::SeqCst) {
-        return;
-    }
-    if platform::set_hidden(&window, hide) {
-        state.hidden.store(hide, Ordering::SeqCst);
+    let previous = state.mode.load(Ordering::SeqCst);
+    let next = mode(
+        state.enabled.load(Ordering::SeqCst),
+        bubble || crate::popover_window::is_open(app),
+        || platform::is_fullscreen(&window),
+    );
+    let entering = previous != next as u8;
+    let applied = match next {
+        // Repeated on every check, in case something else showed the window
+        // or a fullscreen app put itself on top of it.
+        Mode::Hidden => platform::hide(&window),
+        Mode::BreakThrough => platform::show_over(&window, entering),
+        Mode::Normal => !entering || platform::restore(&window),
+    };
+    if applied {
+        state.mode.store(next as u8, Ordering::SeqCst);
     }
 }
 
@@ -200,8 +243,9 @@ mod platform {
     use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
-        IsIconic, IsWindowVisible, IsZoomed, ShowWindow, GWL_EXSTYLE, GWL_STYLE, SW_HIDE,
-        SW_SHOWNA, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        IsIconic, IsWindowVisible, IsZoomed, SetWindowPos, ShowWindow, GWL_EXSTYLE, GWL_STYLE,
+        HWND_TOPMOST, SHOW_WINDOW_CMD, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+        SW_HIDE, SW_SHOWNA, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
         WS_EX_TRANSPARENT,
     };
 
@@ -317,14 +361,33 @@ mod platform {
         }
     }
 
-    /// `SW_SHOWNA` shows without activating.
-    pub fn set_hidden<R: Runtime>(window: &WebviewWindow<R>, hidden: bool) -> bool {
+    fn show_window<R: Runtime>(window: &WebviewWindow<R>, command: SHOW_WINDOW_CMD) -> bool {
         let Ok(hwnd) = window.hwnd() else {
             return false;
         };
         // SAFETY: a valid HWND owned by this thread.
-        let _ = unsafe { ShowWindow(hwnd, if hidden { SW_HIDE } else { SW_SHOWNA }) };
+        let _ = unsafe { ShowWindow(hwnd, command) };
         true
+    }
+
+    pub fn hide<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+        show_window(window, SW_HIDE)
+    }
+
+    /// `SW_SHOWNA` shows without activating.
+    pub fn restore<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+        show_window(window, SW_SHOWNA)
+    }
+
+    /// Shows the window at the front of the topmost windows, without
+    /// activating it. Exclusive-fullscreen games still draw over it.
+    pub fn show_over<R: Runtime>(window: &WebviewWindow<R>, _entering: bool) -> bool {
+        let Ok(hwnd) = window.hwnd() else {
+            return false;
+        };
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+        // SAFETY: a valid HWND owned by this thread.
+        unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags) }.is_ok()
     }
 }
 
@@ -332,7 +395,7 @@ mod platform {
 mod platform {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2_app_kit::NSWindow;
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
     use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
     use tauri::{Runtime, WebviewWindow};
 
@@ -434,21 +497,54 @@ mod platform {
         false
     }
 
+    fn ns_window<R: Runtime>(window: &WebviewWindow<R>) -> Option<&NSWindow> {
+        let ptr = window.ns_window().ok()?;
+        // SAFETY: the window's live NSWindow, used on the main thread.
+        unsafe { ptr.cast::<NSWindow>().as_ref() }
+    }
+
+    /// Whether the window may appear in other apps' fullscreen Spaces.
+    fn set_over_fullscreen(window: &NSWindow, over: bool) {
+        let mut behavior = window.collectionBehavior();
+        behavior.set(NSWindowCollectionBehavior::FullScreenAuxiliary, over);
+        window.setCollectionBehavior(behavior);
+    }
+
+    pub fn hide<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+        let Some(window) = ns_window(window) else {
+            return false;
+        };
+        set_over_fullscreen(window, false);
+        window.orderOut(None);
+        true
+    }
+
     /// `orderFrontRegardless` shows without activating the app or making the
     /// window key.
-    pub fn set_hidden<R: Runtime>(window: &WebviewWindow<R>, hidden: bool) -> bool {
-        let Ok(ptr) = window.ns_window() else {
+    pub fn show_over<R: Runtime>(window: &WebviewWindow<R>, entering: bool) -> bool {
+        let Some(window) = ns_window(window) else {
             return false;
         };
-        // SAFETY: the window's live NSWindow, used on the main thread.
-        let Some(ns_window) = (unsafe { ptr.cast::<NSWindow>().as_ref() }) else {
-            return false;
-        };
-        if hidden {
-            ns_window.orderOut(None);
-        } else {
-            ns_window.orderFrontRegardless();
+        if entering {
+            set_over_fullscreen(window, true);
+            // Ordering it in again is what moves it to the current Space. Not
+            // done if it is already there, where it may have keyboard focus.
+            if !window.isOnActiveSpace() {
+                window.orderOut(None);
+            }
         }
+        window.orderFrontRegardless();
+        true
+    }
+
+    pub fn restore<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+        let Some(window) = ns_window(window) else {
+            return false;
+        };
+        set_over_fullscreen(window, false);
+        // Ordered out and in, so it leaves a fullscreen Space it joined.
+        window.orderOut(None);
+        window.orderFrontRegardless();
         true
     }
 }
@@ -463,7 +559,15 @@ mod platform {
         false
     }
 
-    pub fn set_hidden<R: Runtime>(_window: &WebviewWindow<R>, _hidden: bool) -> bool {
+    pub fn hide<R: Runtime>(_window: &WebviewWindow<R>) -> bool {
+        false
+    }
+
+    pub fn show_over<R: Runtime>(_window: &WebviewWindow<R>, _entering: bool) -> bool {
+        false
+    }
+
+    pub fn restore<R: Runtime>(_window: &WebviewWindow<R>) -> bool {
         false
     }
 }
@@ -490,6 +594,15 @@ mod tests {
             topmost: false,
             maximized: false,
         }
+    }
+
+    #[test]
+    fn reminders_break_through_a_fullscreen_app() {
+        assert_eq!(mode(true, true, || true), Mode::BreakThrough);
+        assert_eq!(mode(true, false, || true), Mode::Hidden);
+        assert_eq!(mode(true, false, || false), Mode::Normal);
+        // Off: nothing changes, whatever is going on.
+        assert_eq!(mode(false, true, || true), Mode::Normal);
     }
 
     #[test]

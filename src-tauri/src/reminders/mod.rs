@@ -71,12 +71,15 @@ impl<R: Runtime> Outlet for TauriOutlet<R> {
         let _ = self
             .0
             .emit_to(BUDDY_WINDOW_LABEL, event::REMINDER_SHOWN, view);
+        // A reminder shows the buddy even over a fullscreen app.
+        crate::fullscreen::refresh(&self.0);
     }
 
     fn bubble_cleared(&self) {
         let _ = self
             .0
             .emit_to(BUDDY_WINDOW_LABEL, event::REMINDER_CLEARED, ());
+        crate::fullscreen::refresh(&self.0);
     }
 
     fn play_chime(&self) {

@@ -268,7 +268,9 @@ Code: `src-tauri/src/buddy_window.rs` (window behaviour and re-placement),
   hide the cat without losing focus; a maximized window (also with the
   taskbar auto-hidden) does not; a fullscreen app on another monitor does
   not; leaving fullscreen brings the cat back, still click-through; "Upcoming"
-  from the tray shows it meanwhile.
+  from the tray shows it meanwhile. A reminder shows the cat and bubble over
+  the fullscreen app (including a native macOS full-screen Space) without
+  taking focus, the buttons work, and dismissing or snoozing hides it again.
 
 ### Tray / menu bar
 

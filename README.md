@@ -140,10 +140,11 @@ Open Settings from the tray or the cat's menu. Every change is saved and applied
 
 **Hide the cat while an app is fullscreen** (off by default) hides it while an app fills the
 whole of the cat's monitor, for example a game, a video or a presentation, and brings it back
-afterwards. Maximized windows do not count. Reminders still arrive, with their sound if it is
-on, and the bubble is waiting when the cat returns; use **Pause reminders** or quiet hours to
-silence them. On macOS the cat never shows over native full-screen Spaces, with or without
-this option. It has no effect on Linux.
+afterwards. Maximized windows do not count. Reminders break through: the cat appears over the
+fullscreen app with its bubble, and hides again once you dismiss or snooze it (use **Pause
+reminders** or quiet hours to prevent that). This includes native full-screen apps on macOS.
+Games in exclusive full screen on Windows may still cover it. The option has no effect on
+Linux.
 - **Calendar accounts:** add and remove accounts, test the connection, choose which calendars
   to include, sign in again or change a password, and see each account's sync status and last
   error.
