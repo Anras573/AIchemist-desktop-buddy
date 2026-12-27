@@ -261,6 +261,14 @@ Code: `src-tauri/src/buddy_window.rs` (window behaviour and re-placement),
   in Cmd+Tab. `visibleOnAllWorkspaces` sets `CanJoinAllSpaces`. The window
   does not appear over other apps' full-screen Spaces (that would need
   `FullScreenAuxiliary`; not done, open question for the owner).
+- **Hide in fullscreen** (`system.hideInFullscreen`, off by default;
+  `src/fullscreen.rs`). Unlike re-placement this is polled (1 s on Windows,
+  2 s on macOS), and only while the setting is on. Not yet verified on real
+  Windows or macOS; check by hand: a fullscreen video, game and slideshow
+  hide the cat without losing focus; a maximized window (also with the
+  taskbar auto-hidden) does not; a fullscreen app on another monitor does
+  not; leaving fullscreen brings the cat back, still click-through; "Upcoming"
+  from the tray shows it meanwhile.
 
 ### Tray / menu bar
 

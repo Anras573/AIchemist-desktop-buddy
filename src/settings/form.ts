@@ -33,6 +33,7 @@ export interface SystemSettings {
   quietHours: QuietHours;
   sleepAfterIdleMinutes: number;
   checkForUpdates: boolean;
+  hideInFullscreen: boolean;
 }
 
 export interface Settings {

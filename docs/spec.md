@@ -149,7 +149,7 @@ Stored as JSON in the OS app-config directory. Secrets never go in this file.
 | **Calendar accounts** | Add/remove accounts (Graph or CalDAV). Test connection. Choose included calendars. Per-account sync status and last error. |
 | **Reminder behavior** | Lead times, snooze durations, sound on/off, skip all-day, skip declined, sync interval (5-15 min). |
 | **Appearance** | Cat size (scale), screen corner, monitor, opacity, sprite pack. |
-| **System** | Launch at login, quiet hours, sleep-after-idle minutes, check for updates (opt-in). |
+| **System** | Launch at login, quiet hours, hide while an app is fullscreen, sleep-after-idle minutes, check for updates (opt-in). |
 
 Settings changes apply live where practical, without a restart.
 
