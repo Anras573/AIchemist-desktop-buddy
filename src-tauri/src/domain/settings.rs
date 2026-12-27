@@ -377,6 +377,8 @@ pub struct SystemSettings {
     pub sleep_after_idle_minutes: u32,
     /// Opt-in update check. Default off (no network traffic unless enabled).
     pub check_for_updates: bool,
+    /// Hide the buddy while an app is fullscreen on its monitor. Default off.
+    pub hide_in_fullscreen: bool,
 }
 
 impl SystemSettings {
@@ -406,6 +408,7 @@ impl Default for SystemSettings {
             quiet_hours: QuietHours::default(),
             sleep_after_idle_minutes: 10,
             check_for_updates: false,
+            hide_in_fullscreen: false,
         }
     }
 }
@@ -508,6 +511,7 @@ mod tests {
         assert!(!s.system.quiet_hours.enabled);
         assert_eq!(s.system.sleep_after_idle_minutes, 10);
         assert!(!s.system.check_for_updates);
+        assert!(!s.system.hide_in_fullscreen);
         assert_eq!(s.validate(), Ok(()));
     }
 

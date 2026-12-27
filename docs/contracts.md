@@ -19,6 +19,7 @@ imports from it. The compiler enforces rustdoc on every public item in `domain` 
 | 2026-11-17 | Command `list_monitors` (settings window; no request; response `Vec<MonitorInfo>` with `name`, `primary`, `width`, `height` in physical pixels, primary first) and type `ipc::MonitorInfo`. Additive. First approved contract change. | 2.4 (PR #19) |
 | 2026-11-17 | Field `ipc::AccountStatus::signed_in_as: Option<String>` (JSON `signedInAs`, `null` when unknown or for CalDAV): which Microsoft account a Graph account is signed in to, shown in Settings. Additive (`#[serde(default)]`). Persisted outside the keychain and outside `settings.json`, in `account-identities.json` next to it (see `src-tauri/src/accounts/identities.rs`). | 3.5 |
 | 2026-11-21 | Least privilege (owner decision): `snooze_all`, `list_tasks`, `update_task`, `get_paused`, `set_paused` and `open_settings` removed from the buddy window's set and from `ipc::COMMANDS`, and no longer registered. The buddy page never called them; the cat menu and tray do snooze all, pause and open settings in Rust. Command names and request types stay in `domain::ipc`. Narrowing, not additive. | 4.4 |
+| 2026-12-27 | Field `SystemSettings::hide_in_fullscreen` (JSON `system.hideInFullscreen`, default `false`): hide the buddy while an app is fullscreen on its monitor. Additive (`#[serde(default)]`). | hide-in-fullscreen |
 
 ## Contents
 

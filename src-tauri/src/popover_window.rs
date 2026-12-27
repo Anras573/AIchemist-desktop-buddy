@@ -59,5 +59,8 @@ pub async fn set_popover_open<R: Runtime>(
     if state.0.swap(request.open, Ordering::SeqCst) == request.open {
         return Ok(());
     }
-    crate::buddy_window::reposition(&window).map_err(|e| e.to_string())
+    let placed = crate::buddy_window::reposition(&window).map_err(|e| e.to_string());
+    // The popover shows the buddy even over a fullscreen app.
+    crate::fullscreen::refresh(window.app_handle());
+    placed
 }

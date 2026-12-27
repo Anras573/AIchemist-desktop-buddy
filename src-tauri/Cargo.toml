@@ -73,6 +73,9 @@ percent-encoding = "2"
 # Buddy window (src/buddy_window.rs): window subclass and extended styles.
 windows = { version = "0.62", features = [
   "Win32_Foundation",
+  # Fullscreen detection (src/fullscreen.rs): cloaked windows, own process id.
+  "Win32_Graphics_Dwm",
+  "Win32_System_Threading",
   "Win32_Graphics_Gdi",
   # Launch at login (src/system/autostart.rs): the HKCU Run value.
   "Win32_System_Registry",
@@ -93,10 +96,14 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = [
   "std",
   "block2",
+  # Window list for fullscreen detection (src/fullscreen.rs).
+  "NSArray",
+  "NSDictionary",
   "NSNotification",
   "NSObject",
   "NSOperation",
   "NSString",
+  "NSValue",
 ] }
 block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [

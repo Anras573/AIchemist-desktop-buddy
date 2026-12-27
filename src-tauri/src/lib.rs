@@ -25,6 +25,7 @@ pub mod buddy_window;
 pub mod calendar_sync;
 pub mod cat_menu;
 pub mod click_through;
+pub mod fullscreen;
 pub mod logger;
 pub mod pause;
 pub mod placement;
@@ -97,6 +98,8 @@ pub fn run() {
             cat_menu::init(app.handle())?;
             // After the settings service and the tray (task 4.1).
             system::init(app.handle());
+            // After the settings service and the buddy window.
+            fullscreen::init(app.handle());
             // Last: the first sync starts at once and reports to the
             // accounts, the scheduler and the tray.
             calendar_sync::init(app.handle());

@@ -101,6 +101,7 @@ function fill(s: Settings, monitors: MonitorInfo[]): void {
   input("system.quietHours.end").value = timeForInput(y.quietHours.end);
   input("system.sleepAfterIdleMinutes").value = String(y.sleepAfterIdleMinutes);
   input("system.checkForUpdates").checked = y.checkForUpdates;
+  input("system.hideInFullscreen").checked = y.hideInFullscreen;
   showOutputs();
 }
 
@@ -140,6 +141,7 @@ function collect(errors: Map<string, string[]>): UpdateSettingsRequest | null {
       },
       sleepAfterIdleMinutes: num("system.sleepAfterIdleMinutes"),
       checkForUpdates: input("system.checkForUpdates").checked,
+      hideInFullscreen: input("system.hideInFullscreen").checked,
     },
   };
   return errors.size === 0 ? request : null;

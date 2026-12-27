@@ -1,0 +1,8 @@
+# Advisories `cargo audit` skips. Each needs a reason and a row in
+# docs/security.md, and goes away once a fix can be taken.
+[advisories]
+ignore = [
+    # zbus 5 (medium). Linux only, via tauri-plugin-single-instance 2.x, which
+    # has no release on a fixed zbus (>= 6.9.0).
+    "RUSTSEC-2026-0724",
+]

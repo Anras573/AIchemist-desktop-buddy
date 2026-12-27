@@ -134,9 +134,17 @@ Open Settings from the tray or the cat's menu. Every change is saved and applied
 - **Reminder behavior:** lead times before meetings, snooze durations, sound on or off, skip
   all-day events, skip declined events, calendar sync interval (5 to 15 minutes).
 - **Appearance:** cat size, screen corner, monitor, opacity, sprite pack.
-- **System:** launch at login, quiet hours, minutes before the cat sleeps, and check for
-  updates (off by default; when on, the app asks GitHub for the latest release once a day,
-  sending no personal data).
+- **System:** launch at login, quiet hours, hide the cat while an app is fullscreen, minutes
+  before the cat sleeps, and check for updates (off by default; when on, the app asks GitHub
+  for the latest release once a day, sending no personal data).
+
+**Hide the cat while an app is fullscreen** (off by default) hides it while an app fills the
+whole of the cat's monitor, for example a game, a video or a presentation, and brings it back
+afterwards. Maximized windows do not count. Reminders break through: the cat appears over the
+fullscreen app with its bubble, and hides again once you dismiss or snooze it (use **Pause
+reminders** or quiet hours to prevent that). This includes native full-screen apps on macOS.
+Games in exclusive full screen on Windows may still cover it. The option has no effect on
+Linux.
 - **Calendar accounts:** add and remove accounts, test the connection, choose which calendars
   to include, sign in again or change a password, and see each account's sync status and last
   error.

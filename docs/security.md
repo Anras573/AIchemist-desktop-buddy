@@ -177,6 +177,7 @@ locally so reminders fire offline; removing an account deletes its cached events
 | 15 | `macOSPrivateApi` is on (transparent buddy window). | Info | **Accepted.** No security effect; only rules out the Mac App Store. |
 | 16 | Files are created with platform default permissions. | Info | **Accepted.** They live in per-user directories; secrets are not in them. |
 | 17 | The single-instance plugin listens on a per-user Unix socket on macOS (named mutex and message window on Windows). | Info | **Accepted.** A message only makes the running app show an "already running" notice. |
+| 18 | `zbus` 5: a D-Bus message with an unknown header field can cut a program off from D-Bus (RUSTSEC-2026-0724, 2026-12-27). Linux only, via `tauri-plugin-single-instance` 2.x, which has no release on a fixed `zbus`. | Medium | **Accepted** (owner, 2026-12-27). Ignored in `src-tauri/.cargo/audit.toml`; remove once the plugin moves to `zbus` 6.9.0 or newer. |
 
 ## Checklist for future changes
 
